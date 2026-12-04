@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   BuildingOfficeIcon, UserIcon, BoltIcon, Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
-import { createClient } from "@/lib/supabase/client";
 import PortfolioHeader from "@/app/ui/PortfolioHeader";
 import PortfolioMetrics, { type MetricItem } from "@/app/ui/PortfolioMetrics";
 import BuildingBenchmarkCard from "@/app/ui/BuildingBenchmarkCard";
@@ -57,27 +56,6 @@ async function loadAllApiRows<T>(resource: string, signal: AbortSignal): Promise
   return records;
 }
 
-// There is no property_use or unit GET endpoint in the team's existing API.
-// Read ONLY these two lookup tables through the signed-in Supabase browser
-// client. RLS applies; no service-role credentials or new API is introduced.
-async function loadSupabaseRows<T>(
-  table: "property_use" | "unit", columns: string, signal: AbortSignal,
-): Promise<T[]> {
-  const supabase = createClient();
-  const pageSize = 500;
-  const rows: T[] = [];
-  let from = 0;
-  while (true) {
-    const { data, error } = await supabase.from(table).select(columns)
-      .range(from, from + pageSize - 1).abortSignal(signal);
-    if (error) throw new Error(`${table}: ${error.message}`);
-    const batch = (data ?? []) as T[];
-    rows.push(...batch);
-    if (batch.length < pageSize) return rows;
-    from += pageSize;
-  }
-}
-
 // Reuse the EUI calculator already maintained in the team's API.
 // The input energy is kBtu from the three complete calendar months.
 async function calculateObservedEui(kbtu: number, sqft: number, signal: AbortSignal): Promise<number> {
@@ -116,10 +94,10 @@ export default function LivePortfolioDashboard() {
         const [propertiesResult, usesResult, metersResult, readingsResult, unitsResult] =
           await Promise.allSettled([
             loadAllApiRows<ApiProperty>("/api/properties", controller.signal),
-            loadSupabaseRows<PropertyUseRow>("property_use", "property_id,gross_floor_area,weekly_operating_hours", controller.signal),
+            loadAllApiRows<PropertyUseRow>("/api/property-uses", controller.signal),
             loadAllApiRows<MeterRow>("/api/meters", controller.signal),
             loadAllApiRows<ReadingRow>("/api/readings", controller.signal),
-            loadSupabaseRows<UnitRow>("unit", "unit_id,unit_name", controller.signal),
+            loadAllApiRows<UnitRow>("/api/units", controller.signal),
           ]);
         if (controller.signal.aborted) return;
         if (propertiesResult.status === "rejected") throw propertiesResult.reason;
