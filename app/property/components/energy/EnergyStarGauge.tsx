@@ -20,7 +20,7 @@ export interface PropertyData {
 }
 
 export interface EnergyStarProps {
-  payload: PropertyData;
+  payload: any;
   kwh: number;
 }
 
