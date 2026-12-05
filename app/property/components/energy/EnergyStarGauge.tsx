@@ -28,9 +28,10 @@ export interface EnergyStarProps {
 
 export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
 
-  const kbtu = kwh * 3.41214;
+  const siteKbtu = kwh * 3.41214;
+  const sourceKbtu = siteKbtu * 2.80;
   const sqft = payload.property.sqft;
-  const actEui = kbtu / sqft;
+  const actEui = sourceKbtu / sqft;
   const [predEui, setPredEui] = useState<number | null>(null);
   let efficiencyRatio = 0
 
