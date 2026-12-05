@@ -14,8 +14,10 @@ export interface PropertyData {
         computers: number,
         percent_cooled: number,
         percent_heated: number,
-        cdd65: number,
-        hdd65: number
+    },
+    weather?: {
+        source: "noaa_gsod",
+        address: string
     }
 }
 
@@ -30,7 +32,7 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
   const sqft = payload.property.sqft;
   const actEui = kbtu / sqft;
   const [predEui, setPredEui] = useState(0);
-  var efficiencyRatio = 0
+  let efficiencyRatio = 0
 
   useEffect(() => {
     const fetchPredEui = async () => {
