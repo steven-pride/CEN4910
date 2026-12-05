@@ -78,7 +78,9 @@ export default async function PropertyPage({
     0
   );
 
-  const hours = Math.max(...weeklyHoursValues)
+  const hours = weeklyHoursValues.length > 0
+  ? Math.max(...weeklyHoursValues)
+  : 0;
 
   const workers = property.propertyUses.reduce(
     (sum, use) => sum + (use.workersOnMainShift ?? 0),
@@ -98,9 +100,13 @@ export default async function PropertyPage({
     .map((u) => u.percentHeated)
     .filter((h): h is number => h !== null);
 
-  const cooled = Math.max(...cooledValues);
+  const cooled = cooledValues.length > 0
+    ? Math.max(...cooledValues)
+    : 0;
 
-  const heated = Math.max(...heatedValues);
+  const heated = heatedValues.length > 0
+    ? Math.max(...heatedValues)
+    : 0;
 
   const cdd65 = 0; // Replace with database values when actual cdd65 is tracked
 
