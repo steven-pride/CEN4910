@@ -2,14 +2,59 @@
 
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
+import { useEffect, useState } from "react";
 
 const config = { score: { label: "Score", color: "var(--brand-teal)" } } satisfies ChartConfig;
 
-export function EnergyStarGauge({ score }: { score: number }) {
+export interface PropertyData {
+    property: {
+        sqft: number,
+        weekly_hours: number,
+        workers: number,
+        computers: number,
+        percent_cooled: number,
+        percent_heated: number,
+        cdd65: number,
+        hdd65: number
+    }
+}
+
+export interface EnergyStarProps {
+  payload: PropertyData;
+  kwh: number;
+}
+
+export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
+
+  const kbtu = kwh * 3.41214;
+  const sqft = payload.property.sqft;
+  const actEui = kbtu / sqft;
+
+  const [predEui, setPredEui] = useState(0);
+
+  useEffect(() => {
+    const fetchPredEui = async () => {
+      try {
+        const res = await fetch('/api/math/predeui', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+        setPredEui(res.ok ? data.value : -1);
+      } catch (error) {
+        setPredEui(-1);
+      }
+    };
+
+    fetchPredEui();
+  }, [JSON.stringify(payload)]);
+
   return (
     <div className="relative mx-auto size-44">
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-6xl font-bold tabular-nums">{score.toFixed(4)}</span>
+        <span className="text-6xl font-bold tabular-nums">{predEui.toFixed(4)}</span>
       </div>
     </div>
   );
