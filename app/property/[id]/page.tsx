@@ -18,9 +18,7 @@ import {
   getPropertyMeters,
 } from "@/lib/api/property-data";
 import { notFound } from "next/navigation";
-import {GET as getEui} from "@/app/api/math/eui/var1/[kBtu]/var2/[sqft]/route"
-
-export const dynamic = 'force-dynamic';
+import { getPredEui } from "@/lib/api/predEuiCalc";
 
 export default async function PropertyPage({
   params,
@@ -131,34 +129,14 @@ export default async function PropertyPage({
   var predEui = 0;
   var actEui = 0
   var efficiencyRatio = 0
-  
-  try {
-      const res1 = await fetch('/api/math/predeui', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload)
-      });
 
-      const data = await res1.json();
+  const res = await getPredEui(payload);
+  const data = await res.json();
 
-      if (res1.ok) {
-        predEui = data.value;
-      }
-      else {
-        predEui = 0;
-      }
-    }
-
-    catch (error) {
-        predEui = 0;
-    }
-
-    actEui = kbtu / totalSqFt
+  predEui = Number(data.value)
+  actEui = kbtu / totalSqFt
     
-    efficiencyRatio = actEui / predEui
+  efficiencyRatio = predEui
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 p-6">
