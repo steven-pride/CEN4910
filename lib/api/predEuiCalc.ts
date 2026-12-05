@@ -17,10 +17,7 @@ export async function getPredEui(property: PropertyData) {
 
   const serviceUrl = process.env.PUI_INTERNAL_URL;
   if (!serviceUrl) {
-    return NextResponse.json({ error: "Prediction service is not configured", code: "SERVICE_UNAVAILABLE" }, {
-      status: 503,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return -1;
   }
 
   let serviceResponse: Response;
@@ -32,39 +29,24 @@ export async function getPredEui(property: PropertyData) {
       body: JSON.stringify(property),
     });
   } catch {
-    return NextResponse.json({ error: "Prediction service is unavailable", code: "SERVICE_UNAVAILABLE" }, {
-      status: 503,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return -1;
   }
 
   const data = await serviceResponse.json().catch(() => undefined);
   if (data === undefined) {
-    return NextResponse.json({ error: "Prediction service returned an invalid response", code: "INVALID_RESPONSE" }, {
-      status: 502,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return -1;
   }
 
   if (!serviceResponse.ok) {
-    return NextResponse.json(data, {
-      status: serviceResponse.status,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return -1;
   }
 
   const value = typeof data === "object" && data !== null
     ? (data as { predicted_source_eui?: unknown }).predicted_source_eui
     : undefined;
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    return NextResponse.json({ error: "Prediction service returned an invalid response", code: "INVALID_RESPONSE" }, {
-      status: 502,
-      headers: { "Cache-Control": "no-store" },
-    });
+    return -1;
   }
 
-  return NextResponse.json({ value }, {
-    status: 200,
-    headers: { "Cache-Control": "no-store" },
-  });
+  return value;
 }
