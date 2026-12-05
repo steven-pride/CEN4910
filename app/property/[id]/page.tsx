@@ -56,17 +56,7 @@ export default async function PropertyPage({
     property.occupancyPercent !== null
       ? `${property.occupancyPercent}%`
       : "—";
-
-  const totalSqFt = property.propertyUses.reduce(
-    (sum, use) => sum + (use.grossFloorArea ?? 0),
-    0
-  );
-
-  const squareFootage =
-    property.propertyUses.length > 0
-      ? totalSqFt.toLocaleString("en-US")
-      : "—";
-
+  
   // Use the largest weekly hours value across uses (or swap in a
   // floor-area-weighted average if that suits your data better).
   const weeklyHoursValues = property.propertyUses
@@ -76,6 +66,68 @@ export default async function PropertyPage({
   const weeklyHours =
     weeklyHoursValues.length > 0
       ? `${Math.max(...weeklyHoursValues)} hrs/week`
+      : "—";
+
+  const totalSqFt = property.propertyUses.reduce(
+    (sum, use) => sum + (use.grossFloorArea ?? 0),
+    0
+  );
+
+  const totalKwh = analytics.quarterly.reduce(
+    (sum, use) => sum + (use.kwh ?? 0),
+    0
+  );
+
+  const hours = weeklyHoursValues.length > 0
+  ? Math.max(...weeklyHoursValues)
+  : 0;
+
+  const workers = property.propertyUses.reduce(
+    (sum, use) => sum + (use.workersOnMainShift ?? 0),
+    0
+  );
+
+  const computers = property.propertyUses.reduce(
+    (sum, use) => sum + (use.numberOfComputers ?? 0),
+    0
+  );
+
+  const cooledValues = property.propertyUses
+    .map((u) => u.percentCooled)
+    .filter((h): h is number => h !== null);
+
+  const heatedValues = property.propertyUses
+    .map((u) => u.percentHeated)
+    .filter((h): h is number => h !== null);
+
+  const cooled = cooledValues.length > 0
+    ? Math.max(...cooledValues)
+    : 0;
+
+  const heated = heatedValues.length > 0
+    ? Math.max(...heatedValues)
+    : 0;
+
+  const cdd65 = 0; // Replace with database values when actual cdd65 is tracked
+
+  const hdd65 = 0; // Replace with database values when actual hdd65 is tracked
+
+  const payload = {
+        property: {
+          sqft: totalSqFt,
+          weekly_hours: hours,
+          workers: workers,
+          computers: computers,
+          percent_cooled: cooled,
+          percent_heated: heated,
+          cdd65: cdd65,
+          hdd65: hdd65
+        }
+      };
+
+  const squareFootage =
+    property.propertyUses.length > 0
+      ? totalSqFt.toLocaleString("en-US")
       : "—";
 
   return (
@@ -126,6 +178,23 @@ export default async function PropertyPage({
             title="Consumption vs Benchmark"
           >
             <BenchmarkChart data={analytics.quarterly} baseline={520_000} />
+          </ChartCard>
+          <ChartCard
+            eyebrow="Efficiency Ratio"
+            title="Actual EUI divided by Predicted EUI"
+            >
+              <EnergyStarGauge payload={payload} kwh={totalKwh}/>
+              <span className="text-xs text-muted-foreground">
+                To calculate Energy Star Score, use lookup tables{' '}
+                <Link 
+                  href="https://www.energystar.gov/buildings/benchmark/understand-metrics/score-details" 
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-blue-600 hover:text-blue-800"
+                  >
+                  HERE.
+                </Link>
+              </span>
           </ChartCard>
         </div>
       </section>

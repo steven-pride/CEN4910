@@ -2,21 +2,66 @@
 
 import { PolarAngleAxis, RadialBar, RadialBarChart } from "recharts";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
+import { useEffect, useState } from "react";
 
 const config = { score: { label: "Score", color: "var(--brand-teal)" } } satisfies ChartConfig;
 
-export function EnergyStarGauge({ score }: { score: number }) {
+export interface PropertyData {
+    property: {
+        sqft: number,
+        weekly_hours: number,
+        workers: number,
+        computers: number,
+        percent_cooled: number,
+        percent_heated: number,
+        cdd65: number,
+        hdd65: number
+    }
+}
+
+export interface EnergyStarProps {
+  payload: PropertyData;
+  kwh: number;
+}
+
+export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
+
+  const kbtu = kwh * 3.41214;
+  const sqft = payload.property.sqft;
+  const actEui = kbtu / sqft;
+  const [predEui, setPredEui] = useState(0);
+  var efficiencyRatio = 0
+
+  useEffect(() => {
+    const fetchPredEui = async () => {
+      try {
+        const res = await fetch('/api/math/predeui', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+        setPredEui(res.ok ? data.value : -1);
+      } catch (error) {
+        setPredEui(-1);
+      }
+    };
+
+    fetchPredEui();
+  }, [JSON.stringify(payload)]);
+
+  if (predEui < 0) {
+    efficiencyRatio = -1;
+  }
+  else {
+    efficiencyRatio = actEui / predEui
+  }
+
   return (
     <div className="relative mx-auto size-44">
-      <ChartContainer config={config} className="size-full">
-        <RadialBarChart data={[{ score }]} startAngle={90} endAngle={-270} innerRadius="78%" outerRadius="100%">
-          <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-          <RadialBar dataKey="score" background cornerRadius={10} fill="var(--color-score)" />
-        </RadialBarChart>
-      </ChartContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-4xl font-bold tabular-nums">{score}</span>
-        <span className="text-xs text-muted-foreground">out of 100</span>
+        <span className="text-6xl font-bold tabular-nums">{efficiencyRatio.toFixed(4)}</span>
       </div>
     </div>
   );
