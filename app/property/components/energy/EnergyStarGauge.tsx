@@ -20,7 +20,7 @@ export interface PropertyData {
 }
 
 export interface EnergyStarProps {
-  payload: any;
+  payload: PropertyData;
   kwh: number;
 }
 
@@ -29,20 +29,20 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
   const kbtu = kwh * 3.41214;
   const sqft = payload.property.sqft;
   const actEui = kbtu / sqft;
-
   const [predEui, setPredEui] = useState(0);
+  var efficiencyRatio = 0
 
   useEffect(() => {
     const fetchPredEui = async () => {
       try {
         const res = await fetch('/api/math/predeui', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', },
           body: JSON.stringify(payload),
         });
 
         const data = await res.json();
-        setPredEui(res.ok ? data.value : res.status);
+        setPredEui(res.ok ? data.value : -1);
       } catch (error) {
         setPredEui(-1);
       }
@@ -51,10 +51,17 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
     fetchPredEui();
   }, [JSON.stringify(payload)]);
 
+  if (predEui < 0) {
+    efficiencyRatio = -1;
+  }
+  else {
+    efficiencyRatio = actEui / predEui
+  }
+
   return (
     <div className="relative mx-auto size-44">
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-6xl font-bold tabular-nums">{predEui.toFixed(4)}</span>
+        <span className="text-6xl font-bold tabular-nums">{efficiencyRatio.toFixed(4)}</span>
       </div>
     </div>
   );
