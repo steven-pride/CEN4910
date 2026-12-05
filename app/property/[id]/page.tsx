@@ -18,7 +18,6 @@ import {
   getPropertyMeters,
 } from "@/lib/api/property-data";
 import { notFound } from "next/navigation";
-import { getPredEui } from "@/lib/api/predEuiCalc";
 
 export default async function PropertyPage({
   params,
@@ -124,18 +123,6 @@ export default async function PropertyPage({
     property.propertyUses.length > 0
       ? totalSqFt.toLocaleString("en-US")
       : "—";
-  
-  const kbtu = totalKwh * 3.41214
-  var predEui = 0;
-  var actEui = 0
-  var efficiencyRatio = 0
-
-  const res = await getPredEui(payload);
-
-  predEui = res
-  actEui = kbtu / totalSqFt
-    
-  efficiencyRatio = predEui
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 p-6">
@@ -190,7 +177,7 @@ export default async function PropertyPage({
             eyebrow="Efficiency Ratio"
             title="Actual EUI divided by Predicted EUI"
             >
-              <EnergyStarGauge score={efficiencyRatio}/>
+              <EnergyStarGauge payload={payload} kwh={totalKwh}/>
               <span className="text-xs text-muted-foreground">
                 To calculate Energy Star Score, use lookup tables{' '}
                 <Link 
