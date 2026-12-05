@@ -18,6 +18,7 @@ import {
   getPropertyMeters,
 } from "@/lib/api/property-data";
 import { notFound } from "next/navigation";
+import {GET as getEui} from "@/app/api/math/eui/var1/[kBtu]/var2/[sqft]/route"
 
 export default async function PropertyPage({
   params,
@@ -56,17 +57,7 @@ export default async function PropertyPage({
     property.occupancyPercent !== null
       ? `${property.occupancyPercent}%`
       : "—";
-
-  const totalSqFt = property.propertyUses.reduce(
-    (sum, use) => sum + (use.grossFloorArea ?? 0),
-    0
-  );
-
-  const squareFootage =
-    property.propertyUses.length > 0
-      ? totalSqFt.toLocaleString("en-US")
-      : "—";
-
+  
   // Use the largest weekly hours value across uses (or swap in a
   // floor-area-weighted average if that suits your data better).
   const weeklyHoursValues = property.propertyUses
@@ -77,6 +68,94 @@ export default async function PropertyPage({
     weeklyHoursValues.length > 0
       ? `${Math.max(...weeklyHoursValues)} hrs/week`
       : "—";
+
+  const totalSqFt = property.propertyUses.reduce(
+    (sum, use) => sum + (use.grossFloorArea ?? 0),
+    0
+  );
+
+  const totalKwh = analytics.quarterly.reduce(
+    (sum, use) => sum + (use.kwh ?? 0),
+    0
+  );
+
+  const hours = Math.max(...weeklyHoursValues)
+
+  const workers = property.propertyUses.reduce(
+    (sum, use) => sum + (use.workersOnMainShift ?? 0),
+    0
+  );
+
+  const computers = property.propertyUses.reduce(
+    (sum, use) => sum + (use.numberOfComputers ?? 0),
+    0
+  );
+
+  const cooledValues = property.propertyUses
+    .map((u) => u.percentCooled)
+    .filter((h): h is number => h !== null);
+
+  const heatedValues = property.propertyUses
+    .map((u) => u.percentHeated)
+    .filter((h): h is number => h !== null);
+
+  const cooled = Math.max(...cooledValues);
+
+  const heated = Math.max(...heatedValues);
+
+  const cdd65 = 0; // Replace with database values when actual cdd65 is tracked
+
+  const hdd65 = 0; // Replace with database values when actual hdd65 is tracked
+
+  const payload = {
+        property: {
+          sqft: totalSqFt,
+          weekly_hours: hours,
+          workers: workers,
+          computers: computers,
+          percent_cooled: cooled,
+          percent_heated: heated,
+          cdd65: cdd65,
+          hdd65: hdd65
+        }
+      };
+
+  const squareFootage =
+    property.propertyUses.length > 0
+      ? totalSqFt.toLocaleString("en-US")
+      : "—";
+  
+  const kbtu = totalKwh * 3.41214
+  var predEui = 0;
+  var actEui = 0
+  var efficiencyRatio = 0
+  
+  try {
+      const res1 = await fetch('/api/math/predeui', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res1.json();
+
+      if (res1.ok) {
+        predEui = data.value;
+      }
+      else {
+        predEui = 0;
+      }
+    }
+
+    catch (error) {
+        predEui = 0;
+    }
+
+    actEui = kbtu / totalSqFt
+    
+    efficiencyRatio = actEui / predEui
 
   return (
     <main className="mx-auto max-w-7xl space-y-10 p-6">
@@ -126,6 +205,23 @@ export default async function PropertyPage({
             title="Consumption vs Benchmark"
           >
             <BenchmarkChart data={analytics.quarterly} baseline={520_000} />
+          </ChartCard>
+          <ChartCard
+            eyebrow="Efficiency Ratio"
+            title="Actual EUI divided by Predicted EUI"
+            >
+              <EnergyStarGauge score={efficiencyRatio}/>
+              <span className="text-xs text-muted-foreground">
+                To calculate Energy Star Score, use lookup tables{' '}
+                <Link 
+                  href="https://www.energystar.gov/buildings/benchmark/understand-metrics/score-details" 
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline text-blue-600 hover:text-blue-800"
+                  >
+                  HERE.
+                </Link>
+              </span>
           </ChartCard>
         </div>
       </section>
