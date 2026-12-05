@@ -1,6 +1,6 @@
 """Address geocoding and nearest usable US weather station selection."""
 import json,math
-from datetime import timedelta
+from datetime import date,timedelta
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
@@ -61,7 +61,15 @@ def ranked_stations(latitude,longitude,start,end,inventory=None):
         if distance<=250: result.append(dict(row,distance_km=distance))
     return sorted(result,key=lambda r:(r['distance_km'],r['station_id']))
 
+def default_period(inventory=None):
+    inventory=catalog() if inventory is None else inventory
+    newest=max(date.fromisoformat(row['end']) for row in inventory['stations'])
+    end=newest.replace(day=1)
+    start=end.replace(year=end.year-1)
+    return {'start':start.isoformat(),'end':end.isoformat()}
+
 def address_weather(config,start,end):
+    if not isinstance(config,dict): raise ValueError('weather must be an object')
     if 'station_id' in config: raise ValueError('Provide address or station_id, not both')
     if 'monthly_normals' in config:
         raise ValueError('Station-specific monthly normals require an explicit station_id')
@@ -69,7 +77,6 @@ def address_weather(config,start,end):
     interpolate=config.get('interpolate',True)
     if not isinstance(interpolate,bool): raise ValueError('interpolate must be boolean')
     a,b=period(start,end)
-    from datetime import date
     if a.year<1901 or b>date.today(): raise ValueError('NOAA reporting period must be historical, from 1901 onward')
     location=geocode(config['address'])
     inventory=catalog()

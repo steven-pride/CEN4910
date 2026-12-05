@@ -52,6 +52,13 @@ export default async function PropertyPage({
     .filter(Boolean)
     .join(", ");
 
+  const weatherAddress = [
+    property.addressLine1,
+    [cityLine, property.postalCode].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   const occupancy =
     property.occupancyPercent !== null
       ? `${property.occupancyPercent}%`
@@ -108,10 +115,6 @@ export default async function PropertyPage({
     ? Math.max(...heatedValues)
     : 0;
 
-  const cdd65 = 0; // Replace with database values when actual cdd65 is tracked
-
-  const hdd65 = 0; // Replace with database values when actual hdd65 is tracked
-
   const payload = {
         property: {
           sqft: totalSqFt,
@@ -119,9 +122,11 @@ export default async function PropertyPage({
           workers: workers,
           computers: computers,
           percent_cooled: cooled,
-          percent_heated: heated,
-          cdd65: cdd65,
-          hdd65: hdd65
+          percent_heated: heated
+        },
+        weather: {
+          source: "noaa_gsod" as const,
+          address: weatherAddress
         }
       };
 

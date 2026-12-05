@@ -4,7 +4,7 @@ import json
 from model import predict
 from energy import aggregate
 from weather import summarize,noaa_weather,WeatherUnavailable
-from location import address_weather
+from location import address_weather,default_period
 from fastapi import FastAPI,Request
 from fastapi.responses import Response
 
@@ -21,6 +21,7 @@ def calculate(payload):
     elif 'weather' in payload:
         config=payload['weather']
         if not isinstance(config,dict): raise ValueError('weather must be an object')
+        if 'period' not in payload and 'address' in config: payload['period']=default_period()
         resolve=address_weather if 'address' in config else noaa_weather
         weather_result=resolve(config,payload['period']['start'],payload['period']['end'])
     if weather_result is not None:
