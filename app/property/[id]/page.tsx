@@ -20,6 +20,8 @@ import {
 import { notFound } from "next/navigation";
 import {GET as getEui} from "@/app/api/math/eui/var1/[kBtu]/var2/[sqft]/route"
 
+export const dynamic = 'force-dynamic';
+
 export default async function PropertyPage({
   params,
   searchParams,
@@ -133,6 +135,7 @@ export default async function PropertyPage({
   try {
       const res1 = await fetch('/api/math/predeui', {
         method: 'POST',
+        cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
         },
