@@ -131,9 +131,8 @@ export default async function PropertyPage({
   var efficiencyRatio = 0
 
   const res = await getPredEui(payload);
-  const data = await res.json();
 
-  predEui = Number(data.value)
+  predEui = res
   actEui = kbtu / totalSqFt
     
   efficiencyRatio = predEui
