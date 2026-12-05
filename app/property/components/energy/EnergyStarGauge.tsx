@@ -31,7 +31,7 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
   const kbtu = kwh * 3.41214;
   const sqft = payload.property.sqft;
   const actEui = kbtu / sqft;
-  const [predEui, setPredEui] = useState(0);
+  const [predEui, setPredEui] = useState<number | null>(null);
   let efficiencyRatio = 0
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
     fetchPredEui();
   }, [JSON.stringify(payload)]);
 
-  if (predEui < 0) {
+  if (predEui === null || predEui < 0) {
     efficiencyRatio = -1;
   }
   else {
@@ -63,7 +63,7 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
   return (
     <div className="relative mx-auto size-44">
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-6xl font-bold tabular-nums">{efficiencyRatio.toFixed(4)}</span>
+        <span className="text-6xl font-bold tabular-nums">{predEui === null ? "Loading..." : efficiencyRatio.toFixed(4)}</span>
       </div>
     </div>
   );
