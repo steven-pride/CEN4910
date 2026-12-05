@@ -44,7 +44,7 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
         const data = await res.json();
         setPredEui(res.ok ? data.value : res.status);
       } catch (error) {
-        setPredEui(res.status);
+        setPredEui(-1);
       }
     };
 
