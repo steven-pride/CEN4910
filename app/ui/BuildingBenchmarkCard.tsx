@@ -2,6 +2,7 @@
 "use client";
 
 import { BuildingOfficeIcon } from "@heroicons/react/24/outline";
+import { Fragment } from "react";
 import {
   benchmarks as defaultBenchmarks,
   type Benchmark,
@@ -51,7 +52,7 @@ export function BuildingBenchmarkCard({
 
             {showTarget && (
               <span className="flex items-center gap-1.5">
-                <span className="h-[3px] w-4 rounded bg-red-600" />
+                <span className="h-[3px] w-4 rounded bg-slate-900 ring-2 ring-slate-50" />
                 {targetLabel ?? `Target Benchmark (${targetValue} kBtu/sq ft)`}
               </span>
             )}
@@ -71,7 +72,34 @@ export function BuildingBenchmarkCard({
           </p>
         </div>
 
-        <div className="space-y-5">
+        <div
+          className="relative grid grid-cols-1"
+          style={{
+            gridTemplateRows: benchmarks.flatMap((_, index) =>
+              index < benchmarks.length - 1
+                ? ["auto", "auto", "1.25rem"]
+                : ["auto", "auto"],
+            ).join(" "),
+          }}
+        >
+          {showTarget && benchmarks.length > 0 && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none relative z-10 col-start-1"
+              style={{
+                gridRow: `2 / ${benchmarks.length * 3}`,
+              }}
+            >
+              <div
+                className="absolute inset-y-0 w-[3px] bg-slate-900 shadow-[0_0_0_2px_#f8fafc]"
+                style={{
+                  left: `${targetPosition}%`,
+                  transform: targetPosition === 100 ? "translateX(-100%)" : undefined,
+                }}
+              />
+            </div>
+          )}
+
           {benchmarks.map((item, index) => {
             const eui = item.value;
 
@@ -97,15 +125,18 @@ export function BuildingBenchmarkCard({
                 : "bg-blue-600";
 
             return (
-              <div key={`${item.name}-${index}`}>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <div className="flex items-center gap-2 font-medium text-slate-800">
+              <Fragment key={`${item.name}-${index}`}>
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 pb-2 text-sm"
+                  style={{ gridRow: `${index * 3 + 1}`, gridColumn: "1" }}
+                >
+                  <div className="relative z-20 inline-flex min-w-0 items-center gap-2 rounded-sm bg-slate-50 px-1 font-medium text-slate-800">
                     <BuildingOfficeIcon className="h-4 w-4 text-blue-600" />
-                    <span>{item.name}</span>
+                    <span className="break-words">{item.name}</span>
                   </div>
 
                   <div
-                    className={`text-xs font-medium ${
+                    className={`relative z-20 rounded-sm bg-slate-50 px-1 text-xs font-medium ${
                       danger
                         ? "text-red-600"
                         : "text-cyan-700"
@@ -123,14 +154,10 @@ export function BuildingBenchmarkCard({
                   </div>
                 </div>
 
-                <div className="relative h-4 overflow-hidden rounded-full bg-slate-200">
-                  {showTarget && (
-                    <div
-                      className="absolute top-0 z-10 h-full w-[2px] bg-red-500"
-                      style={{ left: `${targetPosition}%` }}
-                    />
-                  )}
-
+                <div
+                  className="relative h-4 overflow-hidden rounded-full bg-slate-200"
+                  style={{ gridRow: `${index * 3 + 2}`, gridColumn: "1" }}
+                >
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${barColor}`}
                     style={{
@@ -138,7 +165,7 @@ export function BuildingBenchmarkCard({
                     }}
                   />
                 </div>
-              </div>
+              </Fragment>
             );
           })}
 

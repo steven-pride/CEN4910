@@ -84,6 +84,7 @@ export async function GET(request: NextRequest) {
 
     const { data, count, error } = await query
       .order("start_date", { ascending: false })
+      .order("meter_reading_id", { ascending: true })
       .range(from, to);
 
     if (error) {

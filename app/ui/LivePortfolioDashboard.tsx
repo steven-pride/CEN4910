@@ -10,10 +10,10 @@ import BuildingBenchmarkCard from "@/app/ui/BuildingBenchmarkCard";
 import ManagedPropertiesTable from "@/app/ui/ManagedPropertiesTable";
 import type { DashboardProperty } from "@/data/dashboardProperties";
 import {
-  getLastCompletedMonths,
+  getLatestCompleteMonths,
   getMonthLabel,
   summarizeEnergyForProperty,
-  type MeterRow, type ReadingRow, type PropertyUseRow, type UnitRow,
+  type MeterRow, type ReadingRow, type PropertyUseRow, type UnitEnergyFactorRow, type EnergySummary,
 } from "@/lib/dashboard/energy";
 
 // Shapes from Ishrak's existing GET endpoints.
@@ -27,6 +27,8 @@ type ApiProperty = {
   postalCode: string | null;
   occupancyPercent: number | null;
 };
+
+type DashboardEnergyProperty = DashboardProperty & { annualEui: number | null };
 
 type PaginatedResponse<T> = {
   data?: T[];
@@ -56,8 +58,17 @@ async function loadAllApiRows<T>(resource: string, signal: AbortSignal): Promise
   return records;
 }
 
+// kBtu-per-unit factors calculated by the backend from unit conversion chains.
+async function loadEnergyUnitFactors(signal: AbortSignal): Promise<UnitEnergyFactorRow[]> {
+  const response = await fetch("/api/dashboard/energy-units", { method: "GET", cache: "no-store", signal });
+  const body = (await response.json()) as { data?: UnitEnergyFactorRow[]; error?: string };
+  if (!response.ok) throw new Error(body.error || `/api/dashboard/energy-units: HTTP ${response.status}`);
+  if (!Array.isArray(body.data)) throw new Error("Unexpected response from /api/dashboard/energy-units");
+  return body.data;
+}
+
 // Reuse the EUI calculator already maintained in the team's API.
-// The input energy is kBtu from the three complete calendar months.
+// The input energy is kBtu from the selected complete calendar months.
 async function calculateObservedEui(kbtu: number, sqft: number, signal: AbortSignal): Promise<number> {
   const response = await fetch(
     `/api/math/eui/var1/${encodeURIComponent(String(kbtu))}/var2/${encodeURIComponent(String(sqft))}`,
@@ -77,7 +88,7 @@ function formatAddress(property: ApiProperty): string | null {
 }
 
 export default function LivePortfolioDashboard() {
-  const [properties, setProperties] = useState<DashboardProperty[]>([]);
+  const [properties, setProperties] = useState<DashboardEnergyProperty[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [supplementalWarnings, setSupplementalWarnings] = useState<string[]>([]);
@@ -97,7 +108,7 @@ export default function LivePortfolioDashboard() {
             loadAllApiRows<PropertyUseRow>("/api/property-uses", controller.signal),
             loadAllApiRows<MeterRow>("/api/meters", controller.signal),
             loadAllApiRows<ReadingRow>("/api/readings", controller.signal),
-            loadAllApiRows<UnitRow>("/api/units", controller.signal),
+            loadEnergyUnitFactors(controller.signal),
           ]);
         if (controller.signal.aborted) return;
         if (propertiesResult.status === "rejected") throw propertiesResult.reason;
@@ -113,26 +124,35 @@ export default function LivePortfolioDashboard() {
         const meters = safely(metersResult, "Meter data");
         const readings = safely(readingsResult, "Meter readings");
         const units = safely(unitsResult, "Energy units");
-        const periodMonths = getLastCompletedMonths();
+        const periodMonths = getLatestCompleteMonths(meters, readings, new Date(), 12);
+        const tablePeriodMonths = periodMonths.slice(-3);
 
         // EUI requires all four resources to load without errors.
         const energyDataAvailable = [usesResult, metersResult, readingsResult, unitsResult]
           .every((result) => result.status === "fulfilled");
-        const mapped: DashboardProperty[] = await Promise.all(propertiesResult.value.map(async (property) => {
+        const calculate = async (values: EnergySummary, label: string): Promise<number | null> => {
+          if (!energyDataAvailable || values.observedKbtu === null || values.grossFloorArea <= 0) return null;
+          try {
+            return await calculateObservedEui(values.observedKbtu, values.grossFloorArea, controller.signal);
+          } catch (caught) {
+            if (!controller.signal.aborted) {
+              const message = caught instanceof Error ? caught.message : "unknown calculator error";
+              warnings.push(`${label}: ${message}`);
+            }
+            return null;
+          }
+        };
+        const mapped: DashboardEnergyProperty[] = await Promise.all(propertiesResult.value.map(async (property) => {
           const values = summarizeEnergyForProperty(
             property.propertyId, uses, meters, readings, units, periodMonths,
           );
-          let observedEui: number | null = null;
-          if (energyDataAvailable && values.observedKbtu !== null && values.grossFloorArea > 0) {
-            try {
-              observedEui = await calculateObservedEui(values.observedKbtu, values.grossFloorArea, controller.signal);
-            } catch (caught) {
-              if (!controller.signal.aborted) {
-                const message = caught instanceof Error ? caught.message : "unknown calculator error";
-                warnings.push(`EUI for ${property.name}: ${message}`);
-              }
-            }
-          }
+          const tableValues = summarizeEnergyForProperty(
+            property.propertyId, uses, meters, readings, units, tablePeriodMonths,
+          );
+          const [observedEui, tableEui] = await Promise.all([
+            calculate(values, `EUI for ${property.name}`),
+            calculate(tableValues, `Three-month EUI for ${property.name}`),
+          ]);
           return {
             propertyId: property.propertyId,
             name: property.name,
@@ -141,7 +161,8 @@ export default function LivePortfolioDashboard() {
             weeklyOperatingHours: usesResult.status === "fulfilled" ? values.weeklyOperatingHours : null,
             occupancyPercent: property.occupancyPercent === null || !Number.isFinite(Number(property.occupancyPercent))
               ? null : Number(property.occupancyPercent),
-            eui: observedEui,
+            eui: tableEui,
+            annualEui: observedEui,
           };
         }));
         if (controller.signal.aborted) return;
@@ -166,9 +187,9 @@ export default function LivePortfolioDashboard() {
 
   const knownAreas = properties.filter((property) => property.grossFloorArea > 0);
   const totalFloorArea = knownAreas.reduce((total, property) => total + property.grossFloorArea, 0);
-  const euiProperties = properties.filter((property) => property.eui !== null);
+  const euiProperties = properties.filter((property) => property.annualEui !== null);
   const averageObservedEui = euiProperties.length
-    ? euiProperties.reduce((sum, property) => sum + (property.eui ?? 0), 0) / euiProperties.length : null;
+    ? euiProperties.reduce((sum, property) => sum + (property.annualEui ?? 0), 0) / euiProperties.length : null;
   const period = getMonthLabel(months);
   const metrics: MetricItem[] = [
     {
@@ -187,7 +208,7 @@ export default function LivePortfolioDashboard() {
     {
       title: "Avg Observed EUI", value: averageObservedEui !== null ? averageObservedEui.toFixed(1) : "—",
       suffix: "kBtu/sq ft", description: averageObservedEui !== null
-        ? `${period}; ${euiProperties.length} buildings, 3 complete months (not annualized)`
+        ? `Average of ${euiProperties.length} buildings, ${period}`
         : `No complete electricity/gas readings for ${period}`,
       icon: <BoltIcon className="h-4 w-4" />,
     },
@@ -200,9 +221,9 @@ export default function LivePortfolioDashboard() {
 
   const compared = euiProperties.map((property) => ({
     name: property.name,
-    value: property.eui!,
+    value: property.annualEui!,
     percent: 0,
-    detail: "Observed energy in completed months (not annualized)",
+    detail: "Observed energy for 12 complete months",
     status: "normal" as const,
   }));
 
@@ -235,9 +256,7 @@ export default function LivePortfolioDashboard() {
                 <PortfolioMetrics metrics={metrics} />
                 <BuildingBenchmarkCard
                   benchmarks={compared}
-                  showTarget={false}
                   heading={`Observed Energy Intensity — ${period} (kBtu/sq ft)`}
-                  note="Three complete calendar months only. This is partial-period EUI, not annual EUI; the annual target of 65 is intentionally omitted."
                 />
                 <ManagedPropertiesTable properties={properties} energyBasis="observed" />
               </>
