@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { ReadingRow } from "@/app/property/components/meters/ReadingRow";
 import { Heading } from "@/app/ui/Heading";
 import type { Reading } from "@/lib/types/readings";
@@ -14,35 +15,73 @@ type Props = {
   meterId: number;
   meterName: string;
   meterType: string | null;
+  canEdit: boolean;
 };
 
-export function ReadingsPanel({ meterId, meterName, meterType }: Props) {
+export function ReadingsPanel({ meterId, meterName, meterType, canEdit }: Props) {
+  const router = useRouter();
   const [readings, setReadings] = useState<Reading[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      setError("");
-
-      const response = await fetch(`/api/meters/${meterId}/readings?limit=12`, {
-        cache: "no-store",
-      });
-      const json = await response.json();
-
-      if (!response.ok) throw new Error(json.error || "Unable to load readings.");
-
-      setReadings(json.data ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load readings.");
-    } finally {
-      setLoading(false);
-    }
-  }, [meterId]);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+
+    fetch(`/api/meters/${meterId}/readings?limit=100`, { cache: "no-store" })
+      .then(async (response) => {
+        const json = await response.json();
+        if (!response.ok) throw new Error(json.error || "Unable to load readings.");
+        return json.data ?? [];
+      })
+      .then((data) => {
+        if (active) {
+          setError("");
+          setReadings(data);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load readings.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [meterId]);
+
+  async function handleDelete(readingId: number) {
+    if (!window.confirm("Delete this meter reading? This cannot be undone.")) {
+      return;
+    }
+
+    try {
+      setDeletingId(readingId);
+      setError("");
+
+      const response = await fetch(`/api/readings/${readingId}`, {
+        method: "DELETE",
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to delete meter reading.");
+      }
+
+      setReadings((currentReadings) =>
+        currentReadings.filter((reading) => reading.meterReadingId !== readingId)
+      );
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete meter reading.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="space-y-3">
@@ -62,7 +101,7 @@ export function ReadingsPanel({ meterId, meterName, meterType }: Props) {
               <TableHead>Usage Quantity</TableHead>
               <TableHead>Quantity Unit</TableHead>
               <TableHead>Billed Cost ($)</TableHead>
-              <TableHead className="text-right">Row Actions</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -75,7 +114,13 @@ export function ReadingsPanel({ meterId, meterName, meterType }: Props) {
             )}
 
             {readings.map((r) => (
-              <ReadingRow key={r.meterReadingId} reading={r} />
+              <ReadingRow
+                key={r.meterReadingId}
+                reading={r}
+                canEdit={canEdit}
+                deleting={deletingId === r.meterReadingId}
+                onDelete={handleDelete}
+              />
             ))}
           </TableBody>
         </Table>

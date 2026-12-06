@@ -23,43 +23,35 @@ export default function PropertyManagementPage() {
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  async function loadProperties() {
-    try {
-      setLoading(true);
-      setError("");
+  useEffect(() => {
+    let active = true;
 
-      const response = await fetch("/api/properties", {
-        method: "GET",
-        cache: "no-store",
+    fetch("/api/properties", { method: "GET", cache: "no-store" })
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Unable to load properties.");
+        return result.data || [];
+      })
+      .then((data) => {
+        if (active) setProperties(data);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Unable to load properties.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.error || "Unable to load properties."
-        );
-      }
-
-      setProperties(result.data || []);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load properties."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    loadProperties();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  async function handleDelete(propertyId: number) {
+  async function handleDelete(propertyId: number, propertyName: string) {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this property?"
+      `Delete "${propertyName}"? This permanently removes the property, its meters and readings, and its property-use details.`
     );
 
     if (!confirmed) {
@@ -208,7 +200,7 @@ export default function PropertyManagementPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          handleDelete(property.propertyId)
+                          handleDelete(property.propertyId, property.name)
                         }
                         disabled={
                           deletingId === property.propertyId

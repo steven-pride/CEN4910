@@ -1,13 +1,16 @@
 "use client";
 
 import { Fragment, useState, type ComponentProps } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/app/property/components/StatusBadge";
 import { ReadingsPanel } from "@/app/property/components/meters/ReadingsPanel";
 import type { MeterItem } from "@/lib/api/property-data";
+import { cn } from "@/lib/utils";
 
 type Tone = ComponentProps<typeof StatusBadge>["tone"];
 
@@ -25,28 +28,65 @@ function formatDate(value: string | null) {
   return value ?? "—";
 }
 
-export function MeterTable({ meters }: { meters: MeterItem[] }) {
+export function MeterTable({
+  meters,
+  canEdit,
+}: {
+  meters: MeterItem[];
+  canEdit: boolean;
+}) {
+  const router = useRouter();
   const [openId, setOpenId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+
+  async function handleDelete(meterId: number, meterName: string) {
+    if (!window.confirm(`Delete meter "${meterName}"? All readings for this meter will also be deleted.`)) {
+      return;
+    }
+
+    try {
+      setDeletingId(meterId);
+      setError("");
+
+      const response = await fetch(`/api/meters/${meterId}`, {
+        method: "DELETE",
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to delete meter.");
+      }
+
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete meter.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Meter ID / Name</TableHead>
-          <TableHead>Type</TableHead>
-          <TableHead>Latest Reading</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead className="text-right">Actions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {meters.length === 0 && (
-          <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
-              No meters found for this property.
-            </TableCell>
+    <div className="space-y-2">
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Meter ID / Name</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead>Latest Reading</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
           </TableRow>
-        )}
+        </TableHeader>
+        <TableBody>
+          {meters.length === 0 && (
+            <TableRow className="hover:bg-transparent">
+              <TableCell colSpan={5} className="py-8 text-center text-sm text-muted-foreground">
+                No meters found for this property.
+              </TableCell>
+            </TableRow>
+          )}
 
         {meters.map((m) => {
           const open = openId === m.meterId;
@@ -96,15 +136,35 @@ export function MeterTable({ meters }: { meters: MeterItem[] }) {
                 </TableCell>
 
                 <TableCell className="text-right">
-                  <Button
-                    size="sm"
-                    variant={open ? "default" : "secondary"}
-                    aria-expanded={open}
-                    onClick={() => setOpenId(open ? null : m.meterId)}
-                  >
-                    {open ? "Collapse" : "Expand"} Readings
-                    {open ? <ChevronUp /> : <ChevronDown />}
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {canEdit && (
+                      <>
+                        <Link
+                          href={`/meter/${m.meterId}/edit`}
+                          className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+                        >
+                          Edit
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={deletingId === m.meterId}
+                          onClick={() => handleDelete(m.meterId, m.name)}
+                        >
+                          {deletingId === m.meterId ? "Deleting..." : "Delete"}
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      size="sm"
+                      variant={open ? "default" : "secondary"}
+                      aria-expanded={open}
+                      onClick={() => setOpenId(open ? null : m.meterId)}
+                    >
+                      {open ? "Collapse" : "Expand"} Readings
+                      {open ? <ChevronUp /> : <ChevronDown />}
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
 
@@ -115,6 +175,7 @@ export function MeterTable({ meters }: { meters: MeterItem[] }) {
                       meterId={m.meterId}
                       meterName={m.name}
                       meterType={m.type}
+                      canEdit={canEdit}
                     />
                   </TableCell>
                 </TableRow>
@@ -122,7 +183,8 @@ export function MeterTable({ meters }: { meters: MeterItem[] }) {
             </Fragment>
           );
         })}
-      </TableBody>
-    </Table>
+        </TableBody>
+      </Table>
+    </div>
   );
 }

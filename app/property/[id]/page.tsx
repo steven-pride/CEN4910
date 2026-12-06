@@ -10,9 +10,11 @@ import { SectionHeader } from "@/app/property/components/SectionHeader";
 import { BenchmarkChart } from "@/app/property/components/energy/BenchmarkChart";
 import { ConsumptionChart } from "@/app/property/components/energy/ConsumptionChart";
 import { EnergyStarGauge } from "@/app/property/components/energy/EnergyStarGauge";
-import { MeterTable } from "@/app/property/components/meters/MeterTable";
 import { MeterPagination, MeterSearch } from "@/app/property/components/meters/Controls";
+import { MeterTable } from "@/app/property/components/meters/MeterTable";
 import { getProperty } from "@/lib/api/properties";
+import { getRequestAuthorization } from "@/lib/auth";
+import { canEditProperty } from "@/lib/property-permissions";
 import {
   getPropertyAnalytics,
   getPropertyMeters,
@@ -34,6 +36,13 @@ export default async function PropertyPage({
   const property = await getProperty(id);
 
   if (!property) notFound();
+
+  const { authorization } = await getRequestAuthorization();
+  const canEdit = authorization !== null && canEditProperty(
+    authorization.role,
+    authorization.assignedPropertyIds,
+    property.propertyId,
+  );
 
   const [analytics, meters] = await Promise.all([
     getPropertyAnalytics(id, range),
@@ -218,7 +227,9 @@ export default async function PropertyPage({
             </Link>
           }
         />
-        <MeterTable meters={meters.items} />
+        <MeterSearch defaultValue={q} />
+        <MeterTable meters={meters.items} canEdit={canEdit} />
+        <MeterPagination total={meters.total} page={meters.page} pageSize={meters.pageSize} />
       </section>
     </main>
   );

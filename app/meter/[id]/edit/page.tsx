@@ -167,7 +167,7 @@ export default function EditMeterPage({
         );
       }
 
-      router.push("/meter/manage");
+      router.push(`/property/${result.data.propertyId}`);
       router.refresh();
     } catch (err) {
       setError(
