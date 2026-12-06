@@ -3,9 +3,8 @@
  * The APIs already expose properties, meters, readings, property-use data,
  * and backend-calculated energy unit factors.
  *
- * EUI here is the OBSERVED energy for the last three FULL calendar months
- * divided by gross floor area. It is NOT annualized and must never be
- * compared to an annual ENERGY STAR/EUI benchmark.
+ * EUI is the OBSERVED energy for the selected FULL calendar months divided by
+ * gross floor area. Annual comparisons require a complete 12-month window.
  */
 export type PropertyUseRow = {
   property_id: number;
@@ -53,8 +52,9 @@ function numeric(value: number | string | null | undefined): number | null {
   return Number.isFinite(converted) && converted >= 0 ? converted : null;
 }
 
-export function getLastCompletedMonths(now: Date = new Date()): string[] {
-  return [3, 2, 1].map((offset) => {
+export function getLastCompletedMonths(now: Date = new Date(), count = 3): string[] {
+  return Array.from({ length: count }, (_, index) => {
+    const offset = count - index;
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - offset, 1));
     return d.toISOString().slice(0, 7);
   });
@@ -70,6 +70,39 @@ export function getMonthLabel(months: string[]): string {
 function lastDayOfMonth(month: string): string {
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).toISOString().slice(0, 10);
+}
+
+function isEnergyMeter(meter: MeterRow): boolean {
+  const kind = (meter.meterType || "").toLowerCase();
+  return kind.includes("electric") || kind.includes("gas");
+}
+
+/**
+ * The `count` consecutive months ending at the latest completed month that has
+ * at least one full calendar-month electricity/gas reading. Falls back to the
+ * last `count` completed calendar months when no such reading exists.
+ */
+export function getLatestCompleteMonths(
+  meters: MeterRow[],
+  readings: ReadingRow[],
+  now: Date = new Date(),
+  count = 3,
+): string[] {
+  const lastCompleted = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
+    .toISOString().slice(0, 7);
+  const energyMeterIds = new Set(meters.filter(isEnergyMeter).map((meter) => Number(meter.meterId)));
+  let latest: string | null = null;
+  for (const reading of readings) {
+    if (!energyMeterIds.has(Number(reading.meterId)) || !reading.startDate) continue;
+    const month = reading.startDate.slice(0, 7);
+    if (reading.startDate !== `${month}-01` || reading.endDate !== lastDayOfMonth(month)) continue;
+    if (month <= lastCompleted && (latest === null || month > latest)) latest = month;
+  }
+  if (latest === null) return getLastCompletedMonths(now, count);
+  const [year, monthNumber] = latest.split("-").map(Number);
+  return Array.from({ length: count }, (_, index) =>
+    new Date(Date.UTC(year, monthNumber - count + index, 1)).toISOString().slice(0, 7)
+  );
 }
 
 export function summarizeEnergyForProperty(
@@ -103,10 +136,7 @@ export function summarizeEnergyForProperty(
       unitMap.set(Number(unit.unit_id), null);
     }
   }
-  const energyMeters = relevantMeters.filter((meter) => {
-    const kind = (meter.meterType || "").toLowerCase();
-    return kind.includes("electric") || kind.includes("gas");
-  });
+  const energyMeters = relevantMeters.filter(isEnergyMeter);
   if (grossFloorArea <= 0 || !months.length || !energyMeters.length) {
     return { grossFloorArea, weeklyOperatingHours, observedKbtu: null };
   }
