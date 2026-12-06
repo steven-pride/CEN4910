@@ -29,10 +29,8 @@ export interface EnergyStarProps {
 export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
 
   const siteKbtu = kwh * 3.41214;
-  const sqft = payload.property.sqft;
-  const actEui = siteKbtu / sqft;
+  const actEui = (siteKbtu * 2.8) / payload.property.sqft;
   const [predEui, setPredEui] = useState<number | null>(null);
-  let efficiencyRatio = 0
 
   useEffect(() => {
     const fetchPredEui = async () => {
@@ -44,8 +42,8 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
         });
 
         const data = await res.json();
-        setPredEui(res.ok ? data.value : -1);
-      } catch (error) {
+        setPredEui(res.ok && typeof data.value === "number" && data.value > 0 ? data.value : -1);
+      } catch {
         setPredEui(-1);
       }
     };
@@ -53,17 +51,14 @@ export function EnergyStarGauge({ payload, kwh }: EnergyStarProps) {
     fetchPredEui();
   }, [JSON.stringify(payload)]);
 
-  if (predEui === null || predEui < 0) {
-    efficiencyRatio = -1;
-  }
-  else {
-    efficiencyRatio = actEui / predEui
-  }
+  const displayValue = predEui === null
+    ? "Loading..."
+    : predEui < 0 ? "Failed" : (actEui / predEui).toFixed(4);
 
   return (
     <div className="relative mx-auto size-44">
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-6xl font-bold tabular-nums">{predEui === null ? "Loading..." : efficiencyRatio.toFixed(4)}</span>
+        <span className="text-6xl font-bold tabular-nums">{displayValue}</span>
       </div>
     </div>
   );
