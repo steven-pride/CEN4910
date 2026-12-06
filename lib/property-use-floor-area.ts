@@ -3,12 +3,16 @@ export type PropertyUseFloorAreaUpdate = {
   propertyTypeId: number;
   grossFloorArea: number;
   weeklyOperatingHours?: number | null;
+  percentHeated?: number | null;
+  percentCooled?: number | null;
 };
 
 export type NewPropertyUseFloorArea = {
   propertyTypeId: number;
   grossFloorArea: number;
   weeklyOperatingHours?: number | null;
+  percentHeated?: number | null;
+  percentCooled?: number | null;
 };
 
 export function parsePropertyUseIds(value: unknown): number[] | null {
@@ -43,6 +47,15 @@ function isValidWeeklyOperatingHours(value: unknown): value is number | null {
   );
 }
 
+function isValidPercentage(value: unknown): value is number | null {
+  return value === null || (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 100
+  );
+}
+
 export function parsePropertyUseFloorAreaUpdates(
   value: unknown,
 ): PropertyUseFloorAreaUpdate[] | null {
@@ -63,6 +76,8 @@ export function parsePropertyUseFloorAreaUpdates(
     const propertyTypeId = update.propertyTypeId;
     const grossFloorArea = update.grossFloorArea;
     const weeklyOperatingHours = update.weeklyOperatingHours;
+    const percentHeated = update.percentHeated;
+    const percentCooled = update.percentCooled;
 
     if (
       typeof propertyUseId !== "number" ||
@@ -76,7 +91,9 @@ export function parsePropertyUseFloorAreaUpdates(
       !Number.isFinite(grossFloorArea) ||
       grossFloorArea < 0 ||
       (weeklyOperatingHours !== undefined &&
-        !isValidWeeklyOperatingHours(weeklyOperatingHours))
+        !isValidWeeklyOperatingHours(weeklyOperatingHours)) ||
+      (percentHeated !== undefined && !isValidPercentage(percentHeated)) ||
+      (percentCooled !== undefined && !isValidPercentage(percentCooled))
     ) {
       return null;
     }
@@ -87,6 +104,8 @@ export function parsePropertyUseFloorAreaUpdates(
       propertyTypeId,
       grossFloorArea,
       ...(weeklyOperatingHours !== undefined ? { weeklyOperatingHours } : {}),
+      ...(percentHeated !== undefined ? { percentHeated } : {}),
+      ...(percentCooled !== undefined ? { percentCooled } : {}),
     });
   }
 
@@ -102,6 +121,8 @@ export function parseNewPropertyUseFloorArea(
 
   const newUse = value as Record<string, unknown>;
   const weeklyOperatingHours = newUse.weeklyOperatingHours;
+  const percentHeated = newUse.percentHeated;
+  const percentCooled = newUse.percentCooled;
 
   if (
     typeof newUse.propertyTypeId !== "number" ||
@@ -111,7 +132,9 @@ export function parseNewPropertyUseFloorArea(
     !Number.isFinite(newUse.grossFloorArea) ||
     newUse.grossFloorArea < 0 ||
     (weeklyOperatingHours !== undefined &&
-      !isValidWeeklyOperatingHours(weeklyOperatingHours))
+      !isValidWeeklyOperatingHours(weeklyOperatingHours)) ||
+    (percentHeated !== undefined && !isValidPercentage(percentHeated)) ||
+    (percentCooled !== undefined && !isValidPercentage(percentCooled))
   ) {
     return null;
   }
@@ -120,6 +143,8 @@ export function parseNewPropertyUseFloorArea(
     propertyTypeId: newUse.propertyTypeId,
     grossFloorArea: newUse.grossFloorArea,
     ...(weeklyOperatingHours !== undefined ? { weeklyOperatingHours } : {}),
+    ...(percentHeated !== undefined ? { percentHeated } : {}),
+    ...(percentCooled !== undefined ? { percentCooled } : {}),
   };
 }
 

@@ -27,6 +27,8 @@ type Property = {
     propertyTypeName: string | null;
     grossFloorArea: number | string | null;
     weeklyOperatingHours: number | string | null;
+    percentHeated: number | string | null;
+    percentCooled: number | string | null;
   }[];
 };
 
@@ -224,6 +226,14 @@ export default function EditPropertyPage({
               formData,
               `weekly_operating_hours_${use.propertyUseId}`
             ),
+            percentHeated: numberValue(
+              formData,
+              `percent_heated_${use.propertyUseId}`
+            ),
+            percentCooled: numberValue(
+              formData,
+              `percent_cooled_${use.propertyUseId}`
+            ),
           })),
         newPropertyUses: newPropertyUses.map(({ key }) => ({
           propertyTypeId: numberValue(
@@ -237,6 +247,14 @@ export default function EditPropertyPage({
           weeklyOperatingHours: numberValue(
             formData,
             `new_weekly_operating_hours_${key}`
+          ),
+          percentHeated: numberValue(
+            formData,
+            `new_percent_heated_${key}`
+          ),
+          percentCooled: numberValue(
+            formData,
+            `new_percent_cooled_${key}`
           ),
         })),
         deletedPropertyUseIds,
@@ -474,10 +492,10 @@ export default function EditPropertyPage({
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-700">
-                  Property Use, Floor Area, and Weekly Hours
+                  Property Use Details
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Enter the floor area and weekly operating hours for each use.
+                  Enter the floor area, operating hours, and heated/cooled percentages for each use.
                 </p>
               </div>
               <button
@@ -576,6 +594,42 @@ export default function EditPropertyPage({
                       className={inputClass}
                     />
                   </div>
+                  <div>
+                    <label
+                      htmlFor={`percent_heated_${use.propertyUseId}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Percent Heated (%)
+                    </label>
+                    <input
+                      id={`percent_heated_${use.propertyUseId}`}
+                      name={`percent_heated_${use.propertyUseId}`}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      defaultValue={use.percentHeated ?? ""}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`percent_cooled_${use.propertyUseId}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Percent Cooled (%)
+                    </label>
+                    <input
+                      id={`percent_cooled_${use.propertyUseId}`}
+                      name={`percent_cooled_${use.propertyUseId}`}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      defaultValue={use.percentCooled ?? ""}
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
               ))}
 
@@ -654,6 +708,40 @@ export default function EditPropertyPage({
                       type="number"
                       min="0"
                       max="168"
+                      step="0.01"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`new_percent_heated_${key}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Percent Heated (%)
+                    </label>
+                    <input
+                      id={`new_percent_heated_${key}`}
+                      name={`new_percent_heated_${key}`}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`new_percent_cooled_${key}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Percent Cooled (%)
+                    </label>
+                    <input
+                      id={`new_percent_cooled_${key}`}
+                      name={`new_percent_cooled_${key}`}
+                      type="number"
+                      min="0"
+                      max="100"
                       step="0.01"
                       className={inputClass}
                     />

@@ -245,7 +245,7 @@ export async function PATCH(
     if (propertyUses !== undefined && !floorAreaUpdates) {
       return NextResponse.json(
         {
-          error: "Property use types and gross floor areas must be valid.",
+          error: "Property use details, floor areas, and percentages must be valid.",
           code: "VALIDATION_ERROR",
         },
         { status: 400 }
@@ -267,7 +267,7 @@ export async function PATCH(
     if (newFloorAreas === null) {
       return NextResponse.json(
         {
-          error: "Property use types and non-negative floor areas must be valid.",
+          error: "New property use details need a valid type, non-negative area, and percentages from 0 to 100.",
           code: "VALIDATION_ERROR",
         },
         { status: 400 }
@@ -463,6 +463,12 @@ export async function PATCH(
           ...(update.weeklyOperatingHours !== undefined
             ? { weekly_operating_hours: update.weeklyOperatingHours }
             : {}),
+          ...(update.percentHeated !== undefined
+            ? { percent_heated: update.percentHeated }
+            : {}),
+          ...(update.percentCooled !== undefined
+            ? { percent_cooled: update.percentCooled }
+            : {}),
         })
         .eq("property_id", propertyId)
         .eq("property_use_id", update.propertyUseId)
@@ -507,6 +513,12 @@ export async function PATCH(
           gross_floor_area: newFloorArea.grossFloorArea,
           ...(newFloorArea.weeklyOperatingHours !== undefined
             ? { weekly_operating_hours: newFloorArea.weeklyOperatingHours }
+            : {}),
+          ...(newFloorArea.percentHeated !== undefined
+            ? { percent_heated: newFloorArea.percentHeated }
+            : {}),
+          ...(newFloorArea.percentCooled !== undefined
+            ? { percent_cooled: newFloorArea.percentCooled }
             : {}),
         })));
 
