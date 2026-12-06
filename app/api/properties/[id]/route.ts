@@ -4,8 +4,35 @@ import {
   getRequestAuthorization,
 } from "@/lib/auth";
 import { canEditProperty, canViewProperty } from "@/lib/property-permissions";
+import {
+  parseNewPropertyUseFloorArea,
+  parseNewPropertyUseFloorAreas,
+  parsePropertyUseIds,
+  parsePropertyUseFloorAreaUpdates,
+} from "@/lib/property-use-floor-area";
 
-function mapPropertyUse(row: any) {
+type PropertyUseRow = {
+  property_use_id: number;
+  property_type_id: number;
+  gross_floor_area: number | string | null;
+  weekly_operating_hours: number | string | null;
+  workers_on_main_shift: number | null;
+  number_of_computers: number | null;
+  percent_heated: number | string | null;
+  percent_cooled: number | string | null;
+  property_type?:
+    | {
+        property_type_name: string | null;
+        energy_star_eligible: boolean | null;
+      }
+    | {
+        property_type_name: string | null;
+        energy_star_eligible: boolean | null;
+      }[]
+    | null;
+};
+
+function mapPropertyUse(row: PropertyUseRow) {
   const type = Array.isArray(row.property_type)
     ? row.property_type[0]
     : row.property_type;
@@ -204,7 +231,63 @@ export async function PATCH(
       yearBuilt,
       occupancyPercent,
       numberOfBuildings,
+      propertyUses,
+      newPropertyUse,
+      newPropertyUses,
+      deletedPropertyUseIds,
     } = body;
+
+    const floorAreaUpdates =
+      propertyUses === undefined
+        ? undefined
+        : parsePropertyUseFloorAreaUpdates(propertyUses);
+
+    if (propertyUses !== undefined && !floorAreaUpdates) {
+      return NextResponse.json(
+        {
+          error: "Property use types and gross floor areas must be valid.",
+          code: "VALIDATION_ERROR",
+        },
+        { status: 400 }
+      );
+    }
+
+    const newFloorAreas =
+      newPropertyUses !== undefined
+        ? newPropertyUse === undefined
+          ? parseNewPropertyUseFloorAreas(newPropertyUses)
+          : null
+        : newPropertyUse === undefined
+          ? undefined
+          : (() => {
+              const newFloorArea = parseNewPropertyUseFloorArea(newPropertyUse);
+              return newFloorArea ? [newFloorArea] : null;
+            })();
+
+    if (newFloorAreas === null) {
+      return NextResponse.json(
+        {
+          error: "Property use types and non-negative floor areas must be valid.",
+          code: "VALIDATION_ERROR",
+        },
+        { status: 400 }
+      );
+    }
+
+    const deletedUseIds =
+      deletedPropertyUseIds === undefined
+        ? undefined
+        : parsePropertyUseIds(deletedPropertyUseIds);
+
+    if (deletedPropertyUseIds !== undefined && !deletedUseIds) {
+      return NextResponse.json(
+        {
+          error: "Property use IDs to remove must be valid and distinct.",
+          code: "VALIDATION_ERROR",
+        },
+        { status: 400 }
+      );
+    }
 
     // Property name is the only required field.
     if (!name?.trim()) {
@@ -215,6 +298,85 @@ export async function PATCH(
         },
         { status: 400 }
       );
+    }
+
+    if (
+      (floorAreaUpdates && floorAreaUpdates.length > 0) ||
+      (deletedUseIds && deletedUseIds.length > 0)
+    ) {
+      const { data: propertyUseRows, error: propertyUsesError } = await supabase
+        .from("property_use")
+        .select("property_use_id")
+        .eq("property_id", propertyId);
+
+      if (propertyUsesError) {
+        return NextResponse.json(
+          {
+            error: propertyUsesError.message,
+            code: "DATABASE_ERROR",
+          },
+          { status: 500 }
+        );
+      }
+
+      const propertyUseIds = new Set(
+        (propertyUseRows ?? []).map((row) => row.property_use_id)
+      );
+
+      const deletedUseIdSet = new Set(deletedUseIds ?? []);
+
+      if (
+        floorAreaUpdates?.some(
+          (update) =>
+            !propertyUseIds.has(update.propertyUseId) ||
+            deletedUseIdSet.has(update.propertyUseId)
+        ) ||
+        deletedUseIds?.some((propertyUseId) => !propertyUseIds.has(propertyUseId))
+      ) {
+        return NextResponse.json(
+          {
+            error: "One or more property use records are invalid for this property.",
+            code: "VALIDATION_ERROR",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const propertyTypeIds = [
+      ...(floorAreaUpdates ?? []).map((update) => update.propertyTypeId),
+      ...(newFloorAreas ?? []).map((newFloorArea) => newFloorArea.propertyTypeId),
+    ];
+
+    if (propertyTypeIds.length > 0) {
+      const { data: propertyTypes, error: propertyTypeError } = await supabase
+        .from("property_type")
+        .select("property_type_id")
+        .in("property_type_id", [...new Set(propertyTypeIds)]);
+
+      if (propertyTypeError) {
+        return NextResponse.json(
+          {
+            error: propertyTypeError.message,
+            code: "DATABASE_ERROR",
+          },
+          { status: 500 }
+        );
+      }
+
+      const existingPropertyTypeIds = new Set(
+        (propertyTypes ?? []).map((type) => type.property_type_id)
+      );
+
+      if (propertyTypeIds.some((typeId) => !existingPropertyTypeIds.has(typeId))) {
+        return NextResponse.json(
+          {
+            error: "One or more selected property use types do not exist.",
+            code: "VALIDATION_ERROR",
+          },
+          { status: 400 }
+        );
+      }
     }
 
     const { data, error } = await supabase
@@ -290,6 +452,73 @@ export async function PATCH(
         },
         { status: 404 }
       );
+    }
+
+    for (const update of floorAreaUpdates ?? []) {
+      const { data: updatedUse, error: floorAreaError } = await supabase
+        .from("property_use")
+        .update({
+          property_type_id: update.propertyTypeId,
+          gross_floor_area: update.grossFloorArea,
+          ...(update.weeklyOperatingHours !== undefined
+            ? { weekly_operating_hours: update.weeklyOperatingHours }
+            : {}),
+        })
+        .eq("property_id", propertyId)
+        .eq("property_use_id", update.propertyUseId)
+        .select("property_use_id")
+        .maybeSingle();
+
+      if (floorAreaError || !updatedUse) {
+        return NextResponse.json(
+          {
+            error: floorAreaError?.message ?? "Unable to update gross floor area.",
+            code: floorAreaError ? "DATABASE_ERROR" : "NOT_FOUND",
+          },
+          { status: floorAreaError ? 500 : 404 }
+        );
+      }
+    }
+
+    if (deletedUseIds && deletedUseIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("property_use")
+        .delete()
+        .eq("property_id", propertyId)
+        .in("property_use_id", deletedUseIds);
+
+      if (deleteError) {
+        return NextResponse.json(
+          {
+            error: deleteError.message,
+            code: "DATABASE_ERROR",
+          },
+          { status: 500 }
+        );
+      }
+    }
+
+    if (newFloorAreas && newFloorAreas.length > 0) {
+      const { error: insertError } = await supabase
+        .from("property_use")
+        .insert(newFloorAreas.map((newFloorArea) => ({
+          property_id: propertyId,
+          property_type_id: newFloorArea.propertyTypeId,
+          gross_floor_area: newFloorArea.grossFloorArea,
+          ...(newFloorArea.weeklyOperatingHours !== undefined
+            ? { weekly_operating_hours: newFloorArea.weeklyOperatingHours }
+            : {}),
+        })));
+
+      if (insertError) {
+        return NextResponse.json(
+          {
+            error: insertError.message,
+            code: "DATABASE_ERROR",
+          },
+          { status: 500 }
+        );
+      }
     }
 
     const property = {

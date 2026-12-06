@@ -21,6 +21,22 @@ type Property = {
   yearBuilt: number | null;
   occupancyPercent: number | null;
   numberOfBuildings: number | null;
+  propertyUses: {
+    propertyUseId: number;
+    propertyTypeId: number;
+    propertyTypeName: string | null;
+    grossFloorArea: number | string | null;
+    weeklyOperatingHours: number | string | null;
+  }[];
+};
+
+type PropertyType = {
+  propertyTypeId: number;
+  propertyTypeName: string;
+};
+
+type NewPropertyUseDraft = {
+  key: number;
 };
 
 export default function EditPropertyPage({
@@ -33,9 +49,17 @@ export default function EditPropertyPage({
 
   const [property, setProperty] =
     useState<Property | null>(null);
+  const [propertyTypes, setPropertyTypes] =
+    useState<PropertyType[]>([]);
+  const [newPropertyUses, setNewPropertyUses] =
+    useState<NewPropertyUseDraft[]>([]);
+  const [deletedPropertyUseIds, setDeletedPropertyUseIds] =
+    useState<number[]>([]);
+  const [nextNewUseKey, setNextNewUseKey] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   const inputClass =
@@ -63,7 +87,27 @@ export default function EditPropertyPage({
           );
         }
 
-        setProperty(result.data);
+        const loadedProperty = result.data as Property;
+        setProperty(loadedProperty);
+        setDeletedPropertyUseIds([]);
+        setNewPropertyUses(
+          loadedProperty.propertyUses.length === 0 ? [{ key: 0 }] : []
+        );
+        setNextNewUseKey(1);
+
+        const typesResponse = await fetch("/api/property-types", {
+          method: "GET",
+          cache: "no-store",
+        });
+        const typesResult = await typesResponse.json();
+
+        if (!typesResponse.ok) {
+          throw new Error(
+            typesResult.error || "Unable to load property types."
+          );
+        }
+
+        setPropertyTypes(typesResult.data);
       } catch (err) {
         setError(
           err instanceof Error
@@ -90,10 +134,21 @@ export default function EditPropertyPage({
     return Number.isNaN(parsed) ? null : parsed;
   }
 
+  function addPropertyUse() {
+    setNewPropertyUses((current) => [...current, { key: nextNewUseKey }]);
+    setNextNewUseKey((current) => current + 1);
+  }
+
   async function handleSubmit(
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+
+    const currentProperty = property;
+
+    if (!currentProperty) {
+      return;
+    }
 
     try {
       setSaving(true);
@@ -152,6 +207,39 @@ export default function EditPropertyPage({
           formData,
           "number_of_buildings"
         ),
+
+        propertyUses: currentProperty.propertyUses
+          .filter((use) => !deletedPropertyUseIds.includes(use.propertyUseId))
+          .map((use) => ({
+            propertyUseId: use.propertyUseId,
+            propertyTypeId: numberValue(
+              formData,
+              `property_type_id_${use.propertyUseId}`
+            ),
+            grossFloorArea: numberValue(
+              formData,
+              `gross_floor_area_${use.propertyUseId}`
+            ),
+            weeklyOperatingHours: numberValue(
+              formData,
+              `weekly_operating_hours_${use.propertyUseId}`
+            ),
+          })),
+        newPropertyUses: newPropertyUses.map(({ key }) => ({
+          propertyTypeId: numberValue(
+            formData,
+            `new_property_type_id_${key}`
+          ),
+          grossFloorArea: numberValue(
+            formData,
+            `new_gross_floor_area_${key}`
+          ),
+          weeklyOperatingHours: numberValue(
+            formData,
+            `new_weekly_operating_hours_${key}`
+          ),
+        })),
+        deletedPropertyUseIds,
       };
 
       const response = await fetch(
@@ -186,6 +274,33 @@ export default function EditPropertyPage({
     }
   }
 
+  async function handleDelete() {
+    if (!property || !window.confirm(`Delete "${property.name}"? This permanently removes the property, its meters and readings, and its property-use details.`)) {
+      return;
+    }
+
+    try {
+      setDeleting(true);
+      setError("");
+
+      const response = await fetch(`/api/properties/${id}`, {
+        method: "DELETE",
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Unable to delete property.");
+      }
+
+      router.push("/property/manage");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to delete property.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (loading) {
     return (
       <main className="mx-auto max-w-3xl p-6">
@@ -213,23 +328,38 @@ export default function EditPropertyPage({
     );
   }
 
+  const visiblePropertyUses = property.propertyUses.filter(
+    (use) => !deletedPropertyUseIds.includes(use.propertyUseId)
+  );
+
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <div>
-        <Link
-          href="/property/manage"
-          className="text-sm font-semibold text-blue-600 hover:underline"
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <Link
+            href="/property/manage"
+            className="text-sm font-semibold text-blue-600 hover:underline"
+          >
+            ← Back to Property Management
+          </Link>
+
+          <h1 className="mt-4 text-2xl font-bold text-slate-900">
+            Edit Property
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Update property #{property.propertyId}.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={deleting || saving}
+          className="rounded-md bg-red-50 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          ← Back to Property Management
-        </Link>
-
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">
-          Edit Property
-        </h1>
-
-        <p className="mt-1 text-sm text-slate-500">
-          Update property #{property.propertyId}.
-        </p>
+          {deleting ? "Deleting..." : "Delete"}
+        </button>
       </div>
 
       {error && (
@@ -340,6 +470,205 @@ export default function EditPropertyPage({
             />
           </div>
 
+          <div className="md:col-span-2 border-t border-slate-200 pt-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-700">
+                  Property Use, Floor Area, and Weekly Hours
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Enter the floor area and weekly operating hours for each use.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={addPropertyUse}
+                disabled={propertyTypes.length === 0}
+                className="shrink-0 rounded-md border border-blue-600 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Add Property Use
+              </button>
+            </div>
+
+            {propertyTypes.length === 0 && (
+              <p className="mt-3 text-sm text-amber-700">
+                No property use types are available to add a row.
+              </p>
+            )}
+
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {visiblePropertyUses.map((use, index) => (
+                <div
+                  key={use.propertyUseId}
+                  className="col-span-full grid gap-4 rounded-md border border-slate-200 p-4 sm:grid-cols-2"
+                >
+                  <div className="flex items-end gap-3 sm:col-span-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor={`property_type_id_${use.propertyUseId}`}
+                        className="text-sm font-medium text-slate-700"
+                      >
+                        Property Use Type {index + 1}
+                      </label>
+                      <select
+                        id={`property_type_id_${use.propertyUseId}`}
+                        name={`property_type_id_${use.propertyUseId}`}
+                        required
+                        defaultValue={use.propertyTypeId}
+                        className={inputClass}
+                      >
+                        {propertyTypes.map((type) => (
+                          <option
+                            key={type.propertyTypeId}
+                            value={type.propertyTypeId}
+                          >
+                            {type.propertyTypeName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeletedPropertyUseIds((current) => [
+                          ...current,
+                          use.propertyUseId,
+                        ])
+                      }
+                      className="mb-1 rounded-md px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`gross_floor_area_${use.propertyUseId}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Gross Floor Area (sq ft)
+                    </label>
+                    <input
+                      id={`gross_floor_area_${use.propertyUseId}`}
+                      name={`gross_floor_area_${use.propertyUseId}`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      defaultValue={use.grossFloorArea ?? ""}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`weekly_operating_hours_${use.propertyUseId}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Weekly Operating Hours
+                    </label>
+                    <input
+                      id={`weekly_operating_hours_${use.propertyUseId}`}
+                      name={`weekly_operating_hours_${use.propertyUseId}`}
+                      type="number"
+                      min="0"
+                      max="168"
+                      step="0.01"
+                      defaultValue={use.weeklyOperatingHours ?? ""}
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              ))}
+
+              {newPropertyUses.map(({ key }, index) => (
+                <div
+                  key={key}
+                  className="col-span-full grid gap-4 rounded-md border border-slate-200 p-4 sm:grid-cols-2"
+                >
+                  <div className="flex items-end gap-3 sm:col-span-2">
+                    <div className="flex-1">
+                      <label
+                        htmlFor={`new_property_type_id_${key}`}
+                        className="text-sm font-medium text-slate-700"
+                      >
+                        New Property Use Type {index + 1}
+                      </label>
+                      <select
+                        id={`new_property_type_id_${key}`}
+                        name={`new_property_type_id_${key}`}
+                        required
+                        defaultValue=""
+                        className={inputClass}
+                      >
+                        <option value="" disabled>
+                          Select a property use
+                        </option>
+                        {propertyTypes.map((type) => (
+                          <option
+                            key={type.propertyTypeId}
+                            value={type.propertyTypeId}
+                          >
+                            {type.propertyTypeName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewPropertyUses((current) =>
+                          current.filter((draft) => draft.key !== key)
+                        )
+                      }
+                      className="mb-1 rounded-md px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`new_gross_floor_area_${key}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Gross Floor Area (sq ft)
+                    </label>
+                    <input
+                      id={`new_gross_floor_area_${key}`}
+                      name={`new_gross_floor_area_${key}`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`new_weekly_operating_hours_${key}`}
+                      className="text-sm font-medium text-slate-700"
+                    >
+                      Weekly Operating Hours
+                    </label>
+                    <input
+                      id={`new_weekly_operating_hours_${key}`}
+                      name={`new_weekly_operating_hours_${key}`}
+                      type="number"
+                      min="0"
+                      max="168"
+                      step="0.01"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+              ))}
+
+              {visiblePropertyUses.length === 0 && newPropertyUses.length === 0 && (
+                <p className="text-sm text-slate-500 sm:col-span-2">
+                  No property use rows. Add a row if this property has a use type.
+                </p>
+              )}
+            </div>
+          </div>
+
           <div>
             <label
               htmlFor="year_built"
@@ -420,21 +749,30 @@ export default function EditPropertyPage({
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 border-t border-slate-200 pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-5">
           <Link
-            href="/property/manage"
-            className="rounded-md bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+            href={`/property/${property.propertyId}`}
+            className="rounded-md bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
           >
-            Cancel
+            Dashboard
           </Link>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {saving ? "Saving..." : "Save Changes"}
-          </button>
+          <div className="flex justify-end gap-3">
+            <Link
+              href="/property/manage"
+              className="rounded-md bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200"
+            >
+              Cancel
+            </Link>
+
+            <button
+              type="submit"
+              disabled={saving || deleting}
+              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
         </div>
       </form>
     </main>
