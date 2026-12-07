@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { unitNameForId, useUnits } from "@/lib/units";
 
 type Meter = {
   meterId: number;
@@ -18,38 +19,40 @@ export default function MeterManagementPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
-
-  async function loadMeters() {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch("/api/meters", {
-        method: "GET",
-        cache: "no-store",
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.error || "Unable to load meters."
-        );
-      }
-
-      setMeters(result.data || []);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load meters."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+  const {
+    units,
+    loading: unitsLoading,
+    error: unitsError,
+  } = useUnits();
 
   useEffect(() => {
+    async function loadMeters() {
+      try {
+        const response = await fetch("/api/meters", {
+          method: "GET",
+          cache: "no-store",
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.error || "Unable to load meters."
+          );
+        }
+
+        setMeters(result.data || []);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load meters."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
     loadMeters();
   }, []);
 
@@ -124,6 +127,12 @@ export default function MeterManagementPage() {
         </div>
       )}
 
+      {unitsError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          Unable to load unit names. {unitsError}
+        </div>
+      )}
+
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
           Loading meters...
@@ -171,7 +180,15 @@ export default function MeterManagementPage() {
                   </td>
 
                   <td className="px-4 py-4 text-sm">
-                    {meter.defaultUnit ?? "—"}
+                    {unitNameForId(
+                      meter.defaultUnit,
+                      units,
+                      unitsLoading
+                        ? "Loading units..."
+                        : unitsError
+                          ? "Unit unavailable"
+                          : "Unknown unit"
+                    )}
                   </td>
 
                   <td className="px-4 py-4 text-sm">

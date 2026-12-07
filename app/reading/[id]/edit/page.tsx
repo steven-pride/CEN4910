@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { FormEvent, use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { UnitSelect } from "@/components/units/UnitSelect";
+import { useUnits } from "@/lib/units";
 
 type MeterReading = {
   meterReadingId: number;
@@ -32,6 +34,7 @@ export default function EditReadingPage({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { units, loading: unitsLoading, error: unitsError } = useUnits();
 
   useEffect(() => {
     async function loadReading() {
@@ -84,6 +87,11 @@ export default function EditReadingPage({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (unitsLoading || unitsError) {
+      setError("Unit options must be available before saving.");
+      return;
+    }
 
     try {
       setSaving(true);
@@ -258,14 +266,15 @@ export default function EditReadingPage({
               Unit
             </label>
 
-            <input
+            <UnitSelect
               id="unit"
-              type="number"
-              step="any"
               value={unit}
               onChange={(event) => setUnit(event.target.value)}
+              units={units}
+              loading={unitsLoading}
+              error={unitsError}
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              placeholder="Leave blank if auto-filled"
+              blankLabel="Use meter default unit"
             />
           </div>
 
@@ -300,7 +309,7 @@ export default function EditReadingPage({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || unitsLoading || Boolean(unitsError)}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save Changes"}

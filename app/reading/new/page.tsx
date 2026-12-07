@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import type { SubmitEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { UnitSelect } from "@/components/units/UnitSelect";
+import { useUnits } from "@/lib/units";
 
 function NewReadingForm() {
   const router = useRouter();
@@ -18,9 +20,15 @@ function NewReadingForm() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { units, loading: unitsLoading, error: unitsError } = useUnits();
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (unitsLoading || unitsError) {
+      setError("Unit options must be available before saving.");
+      return;
+    }
 
     try {
       setSaving(true);
@@ -180,14 +188,15 @@ function NewReadingForm() {
               Unit
             </label>
 
-            <input
+            <UnitSelect
               id="unit"
-              type="number"
-              step="any"
               value={unit}
               onChange={(event) => setUnit(event.target.value)}
+              units={units}
+              loading={unitsLoading}
+              error={unitsError}
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              placeholder="Leave blank if auto-filled"
+              blankLabel="Use meter default unit"
             />
 
             <p className="mt-1 text-xs text-slate-500">
@@ -227,7 +236,7 @@ function NewReadingForm() {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || unitsLoading || Boolean(unitsError)}
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Creating..." : "Create Reading"}
