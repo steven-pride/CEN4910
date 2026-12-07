@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { UnitSelect } from "@/components/units/UnitSelect";
+import { useUnits } from "@/lib/units";
 
 type Meter = {
   meterId: number;
@@ -28,9 +30,11 @@ export default function EditMeterPage({
   const router = useRouter();
 
   const [meter, setMeter] = useState<Meter | null>(null);
+  const [defaultUnit, setDefaultUnit] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const { units, loading: unitsLoading, error: unitsError } = useUnits();
 
   const inputClass =
     "mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -58,6 +62,11 @@ export default function EditMeterPage({
         }
 
         setMeter(result.data);
+        setDefaultUnit(
+          result.data.defaultUnit !== null
+            ? String(result.data.defaultUnit)
+            : ""
+        );
       } catch (err) {
         setError(
           err instanceof Error
@@ -95,6 +104,11 @@ export default function EditMeterPage({
     event: FormEvent<HTMLFormElement>
   ) {
     event.preventDefault();
+
+    if (unitsLoading || unitsError) {
+      setError("Unit options must be available before saving.");
+      return;
+    }
 
     try {
       setSaving(true);
@@ -299,14 +313,15 @@ export default function EditMeterPage({
               Default Unit
             </label>
 
-            <input
+            <UnitSelect
               id="default_unit"
-              name="default_unit"
-              type="number"
-              defaultValue={
-                meter.defaultUnit ?? ""
-              }
+              value={defaultUnit}
+              onChange={(event) => setDefaultUnit(event.target.value)}
+              units={units}
+              loading={unitsLoading}
+              error={unitsError}
               className={inputClass}
+              blankLabel="No default unit"
             />
           </div>
 
@@ -359,7 +374,9 @@ export default function EditMeterPage({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={
+              saving || unitsLoading || Boolean(unitsError)
+            }
             className="rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving
